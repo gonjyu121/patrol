@@ -772,6 +772,10 @@ public class PatrolManager implements org.bukkit.event.Listener {
         TouristLocation nextLocation = null;
         int attempts = 0;
         int listSize = touristLocations.size();
+        boolean hasRecentStop = plugin.getTourConf().recentPlayersEnabled
+                && touristLocations.stream().anyMatch(location ->
+                        RecentPlayerLocationStore.isRecentPlayerLocation(location)
+                                && isAvailableTourStop(location));
 
         while (attempts < listSize) {
             // インデックスを進める（ループする）
@@ -779,25 +783,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
             TouristLocation candidate = touristLocations.get(currentTourIndex);
             attempts++;
 
-            World w = Bukkit.getWorld(candidate.world);
-            if (w == null) {
-                // ワールドが見つからない場合はスキップ
-                attempts++;
-                continue;
-            }
-
-            // エンドリセット中、またはエンダードラゴンがいない場合の処理
-            if (w.getName().equals("world_the_end") || w.getEnvironment() == World.Environment.THE_END) {
-                if (plugin.getEndResetManager() != null) {
-                    // リセット処理中(ワールド削除中など)はスキップ
-                    if (plugin.getEndResetManager().isResetting()) {
-                        // plugin.getLogger().info("[Debug] Skipping End world because it is
-                        // resetting.");
-                        attempts++;
-                        continue;
-                    }
-                }
-            }
+            if (skipDefaultNether(candidate, hasRecentStop) || !isAvailableTourStop(candidate)) continue;
 
             // 有効な場所が見つかった
             nextLocation = candidate;
@@ -835,7 +821,8 @@ public class PatrolManager implements org.bukkit.event.Listener {
         }
 
         // *** 特殊ロジック: エンドならドラゴンを探す ***
-        if (w.getEnvironment() == World.Environment.THE_END) {
+        if (!RecentPlayerLocationStore.isRecentPlayerLocation(nextLocation)
+                && w.getEnvironment() == World.Environment.THE_END) {
             org.bukkit.entity.EnderDragon dragon = w.getEntitiesByClass(org.bukkit.entity.EnderDragon.class)
                     .stream().findFirst().orElse(null);
 
@@ -852,7 +839,8 @@ public class PatrolManager implements org.bukkit.event.Listener {
         }
 
         // *** 特殊ロジック: ネザー (ピグリンブルート) を探す ***
-        if (w.getEnvironment() == World.Environment.NETHER) {
+        if (!RecentPlayerLocationStore.isRecentPlayerLocation(nextLocation)
+                && w.getEnvironment() == World.Environment.NETHER) {
             org.bukkit.entity.PiglinBrute brute = w.getEntitiesByClass(org.bukkit.entity.PiglinBrute.class)
                     .stream().findFirst().orElse(null);
 
@@ -1204,6 +1192,19 @@ public class PatrolManager implements org.bukkit.event.Listener {
                 loadTargetChunk(new Location(w, nextLoc.x, nextLoc.y, nextLoc.z));
             }
         }
+    }
+
+    static boolean skipDefaultNether(TouristLocation location, boolean hasRecentStop) {
+        return hasRecentStop && "auto_nether".equals(location.id);
+    }
+
+    private boolean isAvailableTourStop(TouristLocation location) {
+        World world = Bukkit.getWorld(location.world);
+        if (world == null || !Double.isFinite(location.x) || !Double.isFinite(location.y)
+                || !Double.isFinite(location.z) || !Float.isFinite(location.yaw)
+                || !Float.isFinite(location.pitch)) return false;
+        boolean end = world.getName().equals("world_the_end") || world.getEnvironment() == World.Environment.THE_END;
+        return !end || plugin.getEndResetManager() == null || !plugin.getEndResetManager().isResetting();
     }
 
     private void loadTargetChunk(Location loc) {
