@@ -41,6 +41,7 @@ patrol:
   # カメラ役が参加した時に自動でパトロールを開始する設定
   autoStart:
     enabled: true
+    idleSeconds: 60 # カメラが静止してから自動開始する秒数（0で無効）
     cameraPlayerName: "OtouGame" # カメラ役のプレイヤー名を設定
     dwellSeconds: 10 # 自動開始時の1スポットあたりの表示時間
   # 移動前にチャンクを非同期で読み込む設定（負荷分散）
