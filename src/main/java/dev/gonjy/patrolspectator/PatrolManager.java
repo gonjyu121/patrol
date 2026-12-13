@@ -272,6 +272,16 @@ public class PatrolManager implements org.bukkit.event.Listener {
      * @param camera       カメラ役となるプレイヤー
      * @param dwellSeconds 各スポットの滞在時間（秒）
      */
+    private boolean manuallyStopped;
+
+    boolean canAutoStart() {
+        return !manuallyStopped && !isRunning();
+    }
+
+    void setManuallyStopped(boolean stopped) {
+        manuallyStopped = stopped;
+    }
+
     public void startPatrol(Player camera, int dwellSeconds) {
         this.currentDwellSeconds = Math.max(3, dwellSeconds);
         if (plugin.getTickMonitor() != null) {

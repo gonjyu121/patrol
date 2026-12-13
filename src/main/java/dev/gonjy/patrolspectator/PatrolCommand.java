@@ -163,6 +163,7 @@ public class PatrolCommand implements CommandExecutor, TabCompleter {
 
                 // 開始前の状態を保存
                 patrolManager.saveManualStartState(p, p.getLocation(), p.getInventory().getContents(), p.getInventory().getArmorContents());
+                patrolManager.setManuallyStopped(false);
                 patrolManager.startPatrol(p, dwell);
                 sender.sendMessage("§a[Patrol] パトロール開始 (停留時間=" + dwell + "秒)");
                 break;
@@ -181,6 +182,7 @@ public class PatrolCommand implements CommandExecutor, TabCompleter {
                 break;
             }
             case "stop": {
+                patrolManager.setManuallyStopped(true);
                 boolean returned = patrolManager.stopPatrol();
                 if (returned) {
                     sender.sendMessage("§a[Patrol] パトロールを停止し、開始地点へ戻りました。");

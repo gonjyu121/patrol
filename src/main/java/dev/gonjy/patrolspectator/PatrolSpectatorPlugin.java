@@ -81,6 +81,7 @@ public class PatrolSpectatorPlugin extends JavaPlugin {
     }
 
     public static class AutoStartConf {
+        public int idleSeconds;
         public boolean enabled;
         public String cameraPlayerName;
         public int dwellSeconds;
@@ -319,11 +320,11 @@ public class PatrolSpectatorPlugin extends JavaPlugin {
                         getLogger().info("Camera player " + playerName + " joined. Starting patrol in 40 ticks...");
                         // Delay slightly to ensure player is fully logged in
                         getServer().getScheduler().runTaskLater(PatrolSpectatorPlugin.this, () -> {
-                            if (joinedPlayer.isOnline()) {
+                            if (joinedPlayer.isOnline() && patrolManager.canAutoStart()) {
                                 // ログイン地点（実際の現在地）を開始地点として使用するため、startLocationは設定しない
                                 // (startPatrol内部で camera.getLocation() が自動使用される)
                                 patrolManager.startPatrol(joinedPlayer, autoStartConf.dwellSeconds);
-                            } else {
+                            } else if (!joinedPlayer.isOnline()) {
                                 getLogger().warning(
                                         "Camera player " + playerName + " is no longer online. AutoStart aborted.");
                             }
@@ -331,6 +332,17 @@ public class PatrolSpectatorPlugin extends JavaPlugin {
                     }
                 }
             }, this);
+            if (autoStartConf.idleSeconds > 0) {
+                IdlePatrolStart idleStart = new IdlePatrolStart(autoStartConf.idleSeconds);
+                getServer().getScheduler().runTaskTimer(this, () -> {
+                    Player camera = getServer().getPlayerExact(autoStartConf.cameraPlayerName);
+                    org.bukkit.Location view = camera != null && patrolManager.canAutoStart()
+                            ? camera.getLocation() : null;
+                    if (idleStart.check(view, System.nanoTime())) {
+                        patrolManager.startPatrol(camera, autoStartConf.dwellSeconds);
+                    }
+                }, 20L, 20L);
+            }
         } else {
             getLogger().info("AutoStart is disabled.");
         }
@@ -542,6 +554,7 @@ public class PatrolSpectatorPlugin extends JavaPlugin {
         // autoStart
         autoStartConf = new AutoStartConf();
         autoStartConf.enabled = getConfig().getBoolean("patrol.autoStart.enabled", true);
+        autoStartConf.idleSeconds = Math.max(0, getConfig().getInt("patrol.autoStart.idleSeconds", 60));
         autoStartConf.cameraPlayerName = getConfig().getString("patrol.autoStart.cameraPlayerName", "OtouGame");
         autoStartConf.dwellSeconds = Math.max(3,
                 getConfig().getInt("patrol.autoStart.dwellSeconds", 10));
