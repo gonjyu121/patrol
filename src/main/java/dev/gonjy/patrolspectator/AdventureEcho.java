@@ -13,6 +13,7 @@ import java.util.UUID;
 final class AdventureEcho {
     private final PatrolSpectatorPlugin plugin;
     private Player viewer;
+    private Location anchor;
     private UUID owner;
     private BukkitTask task;
     private EchoPackets packets;
@@ -58,6 +59,7 @@ final class AdventureEcho {
     void begin(Player camera, TouristLocation stop, EchoAppearance appearance, int seconds) {
         clear();
         viewer = camera;
+        anchor = camera.getLocation();
         owner = appearance.owner();
         int started = Bukkit.getCurrentTick();
         task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
@@ -94,6 +96,11 @@ final class AdventureEcho {
         }, 5L, 15L);
     }
 
+    void moved(Player player, Location destination) {
+        if (player == viewer && (destination == null || !destination.getWorld().equals(anchor.getWorld())
+                || destination.distanceSquared(anchor) > 1.0)) clear();
+    }
+
     void leave(UUID player) {
         if (player.equals(owner) || (viewer != null && player.equals(viewer.getUniqueId()))) clear();
     }
@@ -104,6 +111,7 @@ final class AdventureEcho {
         EchoPackets old = packets;
         packets = null;
         viewer = null;
+        anchor = null;
         owner = null;
         if (old != null) {
             try {

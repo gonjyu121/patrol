@@ -28,10 +28,18 @@ final class EchoPackets {
 
     @SuppressWarnings("deprecation")
     EchoPackets(Player viewer) throws ReflectiveOperationException {
+        this(connectionOf(viewer), Bukkit.getUnsafe().nextEntityId(viewer.getWorld()));
+    }
+
+    private static Object connectionOf(Player viewer) throws ReflectiveOperationException {
         Object handle = viewer.getClass().getMethod("getHandle").invoke(viewer);
-        connection = handle.getClass().getField("connection").get(handle);
+        return handle.getClass().getField("connection").get(handle);
+    }
+
+    EchoPackets(Object connection, int id) throws ReflectiveOperationException {
+        this.connection = connection;
         send = connection.getClass().getMethod("send", type("net.minecraft.network.protocol.Packet"));
-        id = Bukkit.getUnsafe().nextEntityId(viewer.getWorld());
+        this.id = id;
         removeEntity = type(GAME + "RemoveEntitiesPacket").getConstructor(int[].class).newInstance(new int[]{id});
         removeProfile = type(GAME + "PlayerInfoRemovePacket").getConstructor(List.class).newInstance(List.of(profileId));
     }

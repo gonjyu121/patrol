@@ -16,6 +16,29 @@ import static org.mockito.Mockito.*;
 
 class AdventureEchoTest {
     @Test
+    void disabledByDefaultAndOrdinaryViewersRejected() {
+        var plugin = mock(PatrolSpectatorPlugin.class);
+        var config = new YamlConfiguration();
+        when(plugin.getConfig()).thenReturn(config);
+        var echo = new AdventureEcho(plugin);
+        assertFalse(echo.enabled());
+        config.set("patrol.tour.recentPlayers.echo.enabled", true);
+        var tour = new PatrolSpectatorPlugin.TourConf();
+        tour.recentPlayersEnabled = true;
+        when(plugin.getTourConf()).thenReturn(tour);
+        var auto = new PatrolSpectatorPlugin.AutoStartConf();
+        auto.cameraPlayerName = "Camera";
+        when(plugin.getAutoStartConf()).thenReturn(auto);
+        var viewer = mock(org.bukkit.entity.Player.class);
+        when(viewer.getName()).thenReturn("Other");
+        UUID id = UUID.randomUUID();
+        var stop = new TouristLocation(RecentPlayerLocationStore.ID_PREFIX + id, "test", "test",
+                0, 0, 0, 0, 0, "", "", 5, false);
+        assertFalse(echo.eligible(viewer, stop, new EchoAppearance(id, "test", "sig", List.of())));
+        verify(viewer, never()).getWorld();
+    }
+
+    @Test
     void appearanceFollowsOnlyTheLatestRecordAndExpiresWithIt(@TempDir Path dir) {
         var file = dir.resolve("recent.yml").toFile();
         var store = new RecentPlayerLocationStore(file, Logger.getAnonymousLogger(), 1, 1, 5);

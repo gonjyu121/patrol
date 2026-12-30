@@ -1382,6 +1382,11 @@ public class PatrolManager implements org.bukkit.event.Listener {
         if (event.getPlayer().getUniqueId().equals(cameraUuid)) echo.clear();
     }
 
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEchoMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        if (event.getPlayer().getUniqueId().equals(cameraUuid)) echo.moved(event.getPlayer(), event.getTo());
+    }
+
     private void stopTracking() {
         echo.clear();
         if (trackingTask != null) {
