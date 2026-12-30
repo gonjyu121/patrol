@@ -34,6 +34,8 @@ patrol:
     # 退出した参加者の最後の場所を、無人時の観光案内へ期間限定で追加します。
     # 座標はタイトル・チャット・ログには表示しません。カメラ役の退出地点は記録対象外です。
     recentPlayers:
+      echo:
+        enabled: false # Java版配信カメラに冒険者の残像を表示
       enabled: true
       maxEntries: 10
       retentionDays: 30

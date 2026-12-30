@@ -38,7 +38,7 @@
   },
   "build_plugin": {
     "name": "PatrolSpectatorPlugin",
-    "version": "1.9.193",
-    "description": "配信用パトロールプラグイン（迷宮リスナーのAdventure Component対応版）"
+    "version": "1.9.194",
+    "description": "配信用パトロールプラグイン（冒険者の残像対応版）"
   }
 }
