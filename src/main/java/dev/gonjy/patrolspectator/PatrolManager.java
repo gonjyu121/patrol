@@ -36,6 +36,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
     private final RankingDisplaySystem rankingDisplaySystem;
     private final PatrolHomeStorage homeStorage;
     private final RecentPlayerLocationStore recentPlayerLocationStore;
+    private final AdventureEcho echo;
 
     // 観光地リスト
     private final List<TouristLocation> touristLocations = new ArrayList<>();
@@ -97,6 +98,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
         this.gameModeEnforcer = gameModeEnforcer;
         this.rankingDisplaySystem = rankingDisplaySystem;
         this.homeStorage = new PatrolHomeStorage(plugin);
+        this.echo = new AdventureEcho(plugin);
         PatrolSpectatorPlugin.TourConf tourConf = plugin.getTourConf();
         this.recentPlayerLocationStore = new RecentPlayerLocationStore(plugin,
                 tourConf.recentPlayersMaxEntries, tourConf.recentPlayersRetentionDays,
@@ -110,6 +112,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
      * 2. ファイルが存在しない、または読み込めない場合は config.yml の設定をフォールバックとして使用します。
      */
     public void loadTouristLocations() {
+        echo.clear();
         touristLocations.clear();
         PatrolSpectatorPlugin.TourConf tourConf = plugin.getTourConf();
 
@@ -871,7 +874,14 @@ public class PatrolManager implements org.bukkit.event.Listener {
         org.bukkit.Location loc = new org.bukkit.Location(w, nextLocation.x, nextLocation.y, nextLocation.z,
                 nextLocation.yaw, safePitch);
         camera.setGameMode(GameMode.SPECTATOR); // 移動前にスペクテイターにしておく
-        camera.teleport(loc);
+        EchoAppearance appearance = recentPlayerLocationStore.appearance(nextLocation);
+        org.bukkit.Location view = loc;
+        if (RecentPlayerLocationStore.isRecentPlayerLocation(nextLocation)
+                && echo.eligible(camera, nextLocation, appearance)) {
+            view = AdventureEcho.viewpoint(loc);
+        }
+        Location expectedView = view.clone();
+        boolean arrived = camera.teleport(view);
         camera.setGameMode(GameMode.SPECTATOR); // 移動後も強制適用
         camera.setFlying(true); // スペクテイターモードでの重力落下（視点ズレ）防止
 
@@ -888,7 +898,12 @@ public class PatrolManager implements org.bukkit.event.Listener {
 
         if (RecentPlayerLocationStore.isRecentPlayerLocation(nextLocation)) {
             // MCIDと説明を2行に分け、長いMCIDでも画面幅に余裕を持たせる。
-            MessageUtils.showTitleLargeSmall(camera, nextLocation.name, RecentPlayerLocationStore.LOCATION_MESSAGE);
+            if (arrived && view != loc && camera.getWorld().equals(w)
+                    && camera.getLocation().distanceSquared(expectedView) < 0.25) {
+                echo.begin(camera, nextLocation, appearance, staySeconds);
+            } else {
+                MessageUtils.showTitleLargeSmall(camera, nextLocation.name, RecentPlayerLocationStore.LOCATION_MESSAGE);
+            }
             camera.sendActionBar(Component.text("またの参加をお待ちしています！", NamedTextColor.GREEN));
         } else if (!subTitle.isEmpty()) {
             MessageUtils.showTitleLargeSmall(camera, nextLocation.name, subTitle);
@@ -1249,6 +1264,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
 
     @org.bukkit.event.EventHandler
     public void onPlayerQuit(org.bukkit.event.player.PlayerQuitEvent e) {
+        echo.leave(e.getPlayer().getUniqueId());
         if (cameraUuid != null && e.getPlayer().getUniqueId().equals(cameraUuid)) {
             plugin.getLogger().warning("[QuitLog] カメラ役 " + e.getPlayer().getName() + " がログアウトしました。");
             stopTracking();
@@ -1257,7 +1273,7 @@ public class PatrolManager implements org.bukkit.event.Listener {
 
         if (plugin.getTourConf().recentPlayersEnabled
                 && !CameraMessageRouter.isCameraName(plugin.getAutoStartConf().cameraPlayerName, e.getPlayer().getName())) {
-            TouristLocation recent = recentPlayerLocationStore.record(e.getPlayer());
+            TouristLocation recent = recentPlayerLocationStore.record(e.getPlayer(), echo.enabled());
             if (recent != null) {
                 touristLocations.removeIf(RecentPlayerLocationStore::isRecentPlayerLocation);
                 touristLocations.addAll(recentPlayerLocationStore.load());
@@ -1356,7 +1372,23 @@ public class PatrolManager implements org.bukkit.event.Listener {
         }, 15L);
     }
 
+    @org.bukkit.event.EventHandler
+    public void onEchoJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        echo.leave(event.getPlayer().getUniqueId());
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEchoTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
+        if (event.getPlayer().getUniqueId().equals(cameraUuid)) echo.clear();
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEchoMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        if (event.getPlayer().getUniqueId().equals(cameraUuid)) echo.moved(event.getPlayer(), event.getTo());
+    }
+
     private void stopTracking() {
+        echo.clear();
         if (trackingTask != null) {
             trackingTask.cancel();
             trackingTask = null;

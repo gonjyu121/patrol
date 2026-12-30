@@ -31,6 +31,11 @@ final class RecentPlayerLocationStore {
     private final int maxEntries;
     private final long retentionMillis;
     private final int dwellSeconds;
+    private final java.util.Map<String, EchoAppearance> appearances = new java.util.HashMap<>();
+
+    EchoAppearance appearance(TouristLocation stop) {
+        return appearances.get(stop.id);
+    }
 
     RecentPlayerLocationStore(PatrolSpectatorPlugin plugin, int maxEntries, int retentionDays, int dwellSeconds) {
         this(new File(plugin.getDataFolder(), "recent_player_locations.yml"), plugin.getLogger(),
@@ -46,6 +51,7 @@ final class RecentPlayerLocationStore {
     }
 
     List<TouristLocation> load() {
+        appearances.clear();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection players = yaml.getConfigurationSection("players");
         if (players == null) return List.of();
@@ -61,22 +67,34 @@ final class RecentPlayerLocationStore {
         entries.sort(Comparator.comparingLong(Entry::updatedAt).reversed());
         if (entries.size() > maxEntries) entries = new ArrayList<>(entries.subList(0, maxEntries));
 
+        for (Entry entry : entries) {
+            if (entry.echo != null) appearances.put(ID_PREFIX + entry.uuid, entry.echo);
+        }
         rewrite(entries);
         return entries.stream().map(this::toTouristLocation).toList();
     }
 
     TouristLocation record(Player player) {
         if (player == null) return null;
-        return record(player.getUniqueId(), player.getName(), player.getLocation(), System.currentTimeMillis());
+        return record(player, false);
+    }
+
+    TouristLocation record(Player player, boolean captureEcho) {
+        return record(player.getUniqueId(), player.getName(), player.getLocation(), System.currentTimeMillis(),
+                captureEcho ? EchoAppearance.capture(player) : null);
     }
 
     TouristLocation record(UUID uuid, String playerName, Location location, long updatedAt) {
+        return record(uuid, playerName, location, updatedAt, null);
+    }
+
+    TouristLocation record(UUID uuid, String playerName, Location location, long updatedAt, EchoAppearance echo) {
         if (uuid == null || playerName == null || location == null || location.getWorld() == null) return null;
 
         List<Entry> entries = readAllUnexpired(updatedAt);
         entries.removeIf(entry -> entry.uuid.equals(uuid));
         entries.add(new Entry(uuid, safePlayerName(playerName), location.getWorld().getName(),
-                location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch(), updatedAt));
+                location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch(), updatedAt, echo));
         entries.sort(Comparator.comparingLong(Entry::updatedAt).reversed());
         if (entries.size() > maxEntries) entries = new ArrayList<>(entries.subList(0, maxEntries));
         rewrite(entries);
@@ -106,7 +124,7 @@ final class RecentPlayerLocationStore {
             return new Entry(uuid, name, world,
                     section.getDouble("x"), section.getDouble("y"), section.getDouble("z"),
                     (float) section.getDouble("yaw"), (float) section.getDouble("pitch"),
-                    section.getLong("updatedAt"));
+                    section.getLong("updatedAt"), EchoAppearance.read(uuid, section));
         } catch (IllegalArgumentException ignored) {
             return null;
         }
@@ -124,6 +142,7 @@ final class RecentPlayerLocationStore {
             yaml.set(base + ".yaw", entry.yaw);
             yaml.set(base + ".pitch", entry.pitch);
             yaml.set(base + ".updatedAt", entry.updatedAt);
+            if (entry.echo != null) entry.echo.save(yaml.createSection(base + ".echo"));
         }
         try {
             File parent = file.getParentFile();
@@ -159,5 +178,5 @@ final class RecentPlayerLocationStore {
     }
 
     private record Entry(UUID uuid, String playerName, String world, double x, double y, double z,
-                         float yaw, float pitch, long updatedAt) { }
+                         float yaw, float pitch, long updatedAt, EchoAppearance echo) { }
 }
